@@ -61,6 +61,8 @@
     background: var(--accent); color: #0b1410; font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  .photo-buttons { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 2px; }
+  .photo-buttons .btn { margin-top: 0; flex: 1 1 140px; }
   details.card { cursor: pointer; }
   summary { font-size: 14px; color: var(--muted); user-select: none; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
@@ -75,7 +77,7 @@
 <div class="wrap">
   <header>
     <h1>生物培养皿 · 读盘</h1>
-    <p>写下问题，拍下你培养的东西，它会替你看。</p>
+    <p>写下问题，拍下你培养的东西，它会替你看。<span style="color:#66717e;font-size:12px;">v1.2</span></p>
   </header>
 
   <section class="card">
@@ -86,10 +88,14 @@
 
   <section class="card">
     <label>拍下你的培养皿</label>
-    <input id="photoInput" type="file" accept="image/*" class="hidden">
+    <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden">
+    <input id="galleryInput" type="file" accept="image/*" class="hidden">
+    <div class="photo-buttons">
+      <button type="button" class="btn" id="btnCamera">现场拍照</button>
+      <button type="button" class="btn" id="btnGallery">从相册选照片</button>
+    </div>
     <div class="filezone" id="dropzone">
-      <div class="big">点击选择照片或拍照</div>
-      <div style="font-size:13px;">手机端会弹出「拍照 / 从相册选择」，电脑端也可拖入照片</div>
+      <div class="big">电脑端也可拖入照片</div>
     </div>
     <img id="preview" alt="预览">
     <div class="note hidden" id="autoNote"></div>
@@ -740,12 +746,16 @@ document.addEventListener('DOMContentLoaded', function () {
     renderReading(currentFeatures());
   }
 
-  $('photoInput').addEventListener('change', function (e) {
-    if (e.target.files && e.target.files[0]) handlePhoto(e.target.files[0]);
+  $('btnCamera').addEventListener('click', function () { $('cameraInput').click(); });
+  $('btnGallery').addEventListener('click', function () { $('galleryInput').click(); });
+  ['cameraInput', 'galleryInput'].forEach(function (id) {
+    $(id).addEventListener('change', function (e) {
+      if (e.target.files && e.target.files[0]) handlePhoto(e.target.files[0]);
+    });
   });
 
   const dz = $('dropzone');
-  dz.addEventListener('click', function () { $('photoInput').click(); });
+  dz.addEventListener('click', function () { $('galleryInput').click(); });
   dz.addEventListener('dragover', function (e) { e.preventDefault(); });
   dz.addEventListener('drop', function (e) {
     e.preventDefault();
