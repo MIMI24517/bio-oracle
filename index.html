@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生物培养皿 · 读盘</title>
+<style>
+  :root {
+    --bg: #0f1216;
+    --panel: #181d24;
+    --line: #2a323d;
+    --text: #e8edf2;
+    --muted: #94a1ae;
+    --accent: #7dd3a8;
+    --accent2: #d3b77d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 28px 18px 60px; }
+  header { text-align: center; margin-bottom: 22px; }
+  header h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: 2px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .hidden { display: none; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: #11161c; color: var(--text); font-size: 16px;
+  }
+  .hint { font-size: 12px; color: #66717e; margin-top: 6px; }
+  .filezone {
+    border: 1.5px dashed var(--line); border-radius: 14px; padding: 30px 18px;
+    text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s;
+  }
+  .filezone:hover { border-color: var(--accent); color: var(--text); }
+  .filezone .big { font-size: 15px; margin-bottom: 4px; }
+  #preview {
+    max-width: 100%; max-height: 280px; border-radius: 12px; margin: 14px auto 0;
+    display: none;
+  }
+  .note { margin-top: 12px; font-size: 13px; color: var(--accent2); line-height: 1.7; }
+  .result { margin-top: 20px; }
+  .sign { font-size: 15px; color: var(--accent2); letter-spacing: 2px; margin-bottom: 10px; text-align: center; }
+  .sentence {
+    background: #10161b; border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 10px; padding: 14px 16px; font-size: 16px;
+  }
+  .evidence { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .evidence li { margin: 3px 0; }
+  .btn {
+    margin-top: 14px; padding: 11px 22px; border: none; border-radius: 10px;
+    background: var(--accent); color: #0b1410; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  details.card { cursor: pointer; }
+  summary { font-size: 14px; color: var(--muted); user-select: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+  select {
+    width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
+    background: #11161c; color: var(--text); font-size: 14px;
+  }
+  .disclaim { margin-top: 22px; font-size: 12px; color: #66717e; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>生物培养皿 · 读盘</h1>
+    <p>写下问题，拍下你培养的东西，它会替你看。</p>
+  </header>
+
+  <section class="card">
+    <label for="question">你此刻想问的事（可不填）</label>
+    <input id="question" type="text" placeholder="例如：这件事今年能成吗？">
+    <div class="hint">问题越具体，读出来的话越贴你。</div>
+  </section>
+
+  <section class="card">
+    <label>拍下你的培养皿</label>
+    <input id="photoInput" type="file" accept="image/*" capture="environment" class="hidden">
+    <div class="filezone" id="dropzone">
+      <div class="big">点击拍照 / 选择照片</div>
+      <div style="font-size:13px;">手机端会直接打开相机，也可以拖入照片</div>
+    </div>
+    <img id="preview" alt="预览">
+    <div class="note hidden" id="autoNote"></div>
+    <canvas id="cv" class="hidden"></canvas>
+  </section>
+
+  <div class="result hidden" id="result">
+    <div class="sign" id="sign"></div>
+    <div class="sentence" id="sentence"></div>
+    <ul class="evidence" id="evidence"></ul>
+    <button class="btn ghost" id="btnRegenerate">重新生成</button>
+    <button class="btn ghost" id="btnCopy">复制结果</button>
+  </div>
+
+  <details class="card hidden" id="advanced">
+    <summary>手动微调识别结果（可选，默认不用管）</summary>
+    <div class="grid" id="manualFields"></div>
+    <button class="btn" id="btnApplyAdjust">按微调结果生成</button>
+  </details>
+
+  <div class="disclaim">
+    结果仅供娱乐与自我反思，不是科学预测，也不作为医疗、投资或人生重大决策依据。
+    图像识别在本地完成、不上传照片，但对透明/白色菌落、反光或杂乱照片可能不准确。
+    培养皿请全程密封、不要打开去闻；用完先用漂白剂灭活再丢弃。
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ---------- 规则数据 ----------
+const OPTIONS = {
+  color: ['白','乳白','黄','金','绿','蓝绿','红','粉','黑','棕','无色'],
+  shape: ['圆形','不规则','放射状','根须状'],
+  margin: ['完整','波浪','锯齿','卷发','啮蚀'],
+  elevation: ['扁平','隆起','凸起','枕状','脐状'],
+  surface: ['光滑湿润','粗糙干燥','黏液','颗粒','粉状','绒毛'],
+  opacity: ['透明','半透明','不透明'],
+  size: ['大','中','小','针尖'],
+  plateNum: ['单一','少数','众多','连成片'],
+  plateDist: ['均匀','聚集','分块','蔓延'],
+  plateCover: ['零星','半满','铺满'],
+  relation: ['无明显关系','互惠共生','偏利共生','中性','偏害','竞争','寄生捕食'],
+  antagonism: ['无','抑菌圈','拮抗带','空间排斥'],
+  speed: ['快','中','慢','停滞'],
+  change: ['无','变深','变色','褪色','产孢','消退']
+};
+
+const LABELS = {
+  color:'核心菌落颜色', shape:'形状', margin:'边缘', elevation:'隆起', surface:'表面质地',
+  opacity:'透明度', size:'大小', plateNum:'菌落数量', plateDist:'分布方式', plateCover:'覆盖率',
+  relation:'菌群关系', antagonism:'互斥表现', speed:'扩张速度', change:'近期变化'
+};
+
+const P = {
+  color: {
+    '白':'起步清晰、方向初现', '乳白':'温润起步、根基渐稳', '黄':'渐入佳境、生机显现',
+    '金':'丰盛成熟、收获在望', '绿':'变化涌动、向外扩散', '蓝绿':'变局展开、影响外溢',
+    '红':'情绪强烈、需要正视', '粉':'柔软而炽热的心意', '黑':'沉淀收束、旧事将结',
+    '棕':'落地沉淀、趋于稳定', '无色':'尚未成形、仍在酝酿'
+  },
+  shape: {
+    '圆形':'主题完整、目标明确', '不规则':'局面多变、需随机应变',
+    '放射状':'多线牵连、向外探索', '根须状':'盘根错节、牵绊较多'
+  },
+  margin: {
+    '完整':'边界清晰、局面可控', '波浪':'过程有波折起伏', '锯齿':'存在冲突与对抗',
+    '卷发':'有所纠缠、不易割舍', '啮蚀':'边界受损、藏有隐忧'
+  },
+  elevation: {
+    '扁平':'姿态低调、平稳推进', '隆起':'势头稳中有升', '凸起':'势头明确向上',
+    '枕状':'厚积而发、后劲可观', '脐状':'核心突出、外围乏力'
+  },
+  surface: {
+    '光滑湿润':'顺遂滋养、少有阻滞', '粗糙干燥':'有阻力与消耗', '黏液':'黏着稳固、资源富集',
+    '颗粒':'细节密集、需多耐心', '粉状':'易扩散、易失控', '绒毛':'蔓延扩张、边界模糊'
+  },
+  opacity: {
+    '透明':'明朗可见', '半透明':'半明半暗', '不透明':'隐而不显、分量厚重'
+  },
+  size: {
+    '大':'影响面广', '中':'影响适中', '小':'尚在萌芽', '针尖':'细小微芒、未成气候'
+  },
+  plateNum: {
+    '单一':'主题集中', '少数':'要素精简', '众多':'要素纷杂', '连成片':'已成气候'
+  },
+  plateDist: {
+    '均匀':'各方平衡', '聚集':'力量集中', '分块':'各守一方', '蔓延':'向外蔓延'
+  },
+  plateCover: {
+    '零星':'刚刚起步', '半满':'发展过半', '铺满':'局面饱和、接近满溢'
+  },
+  relation: {
+    '无明显关系':'暂无外力干预、各安其位', '互惠共生':'有贵人相助、合则两利',
+    '偏利共生':'可借他人之力、有人暗中提携', '中性':'井水不犯河水、各自安好',
+    '偏害':'有无心之失、一方受损', '竞争':'资源紧张、两相消耗',
+    '寄生捕食':'存在单向消耗、谨防被拖累'
+  },
+  antagonism: {
+    '无':'', '抑菌圈':'，表现为清晰可见的抑菌圈（明确阻力）',
+    '拮抗带':'，表现为交界处的对峙拮抗带', '空间排斥':'，表现为空间上的挤压排斥'
+  },
+  speed: {
+    '快':'推进很快', '中':'稳步推进', '慢':'徐行渐进而非停滞', '停滞':'暂时停滞、宜等待时机'
+  },
+  change: {
+    '无':'形态趋于稳定', '变深':'事态在加深', '变色':'正在发生转折',
+    '褪色':'热度在消退', '产孢':'已近成熟、也可能开始失控', '消退':'正在收尾或放下'
+  }
+};
+
+const SHORT = {
+  color: { '白':'启明','乳白':'温养','黄':'渐兴','金':'丰盛','绿':'流转','蓝绿':'变局','红':'炽烈','粉':'柔意','黑':'收束','棕':'落定','无色':'未形' },
+  relation: { '无明显关系':'无扰','互惠共生':'合利','偏利共生':'借力','中性':'守静','偏害':'受抑','竞争':'相争','寄生捕食':'被噬' },
+  speed: { '快':'疾进','中':'稳步','慢':'徐行','停滞':'静候' }
+};
+
+const DEFAULTS = {
+  color:'白', shape:'圆形', margin:'完整', elevation:'隆起', surface:'光滑湿润',
+  opacity:'半透明', size:'中', plateNum:'少数', plateDist:'均匀', plateCover:'半满',
+  relation:'无明显关系', antagonism:'无', speed:'中', change:'无'
+};
+
+// ---------- 生成解读 ----------
+function compose(f) {
+  const theme = P.color[f.color] + '，' + P.shape[f.shape] + '（' +
+    P.margin[f.margin] + '，' + P.elevation[f.elevation] + '，' + P.surface[f.surface] + '）';
+  const plate = '盘面' + P.plateNum[f.plateNum] + '、' + P.plateDist[f.plateDist] + '、' + P.plateCover[f.plateCover];
+  const rel = '关系上是' + P.relation[f.relation] + P.antagonism[f.antagonism];
+  const trend = '从走向看，' + P.speed[f.speed] + '，' + P.change[f.change];
+  const sign = '签曰　' + SHORT.color[f.color] + ' · ' + SHORT.relation[f.relation] + ' · ' + SHORT.speed[f.speed];
+  let sentence = theme + '；' + plate + '；' + rel + '；' + trend + '。';
+  if (f.question && f.question.trim()) {
+    sentence = '就「' + f.question.trim() + '」而言，' + sentence;
+  }
+  const evidence = [
+    ['颜色', f.color, P.color[f.color]],
+    ['形状', f.shape, P.shape[f.shape]],
+    ['边缘', f.margin, P.margin[f.margin]],
+    ['隆起', f.elevation, P.elevation[f.elevation]],
+    ['表面', f.surface, P.surface[f.surface]],
+    ['数量', f.plateNum, P.plateNum[f.plateNum]],
+    ['分布', f.plateDist, P.plateDist[f.plateDist]],
+    ['覆盖率', f.plateCover, P.plateCover[f.plateCover]],
+    ['关系', f.relation, P.relation[f.relation]],
+    ['速度', f.speed, P.speed[f.speed]],
+    ['变化', f.change, P.change[f.change]]
+  ];
+  return { sign: sign, sentence: sentence, evidence: evidence };
+}
+
+// ---------- 图像识别流水线 ----------
+function lum(r, g, b) { return 0.299 * r + 0.587 * g + 0.114 * b; }
+function sat(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mx === 0 ? 0 : (mx - mn) / 255;
+}
+function hueOf(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx === mn) return -1;
+  let h;
+  if (mx === r) h = ((g - b) / (mx - mn)) % 6;
+  else if (mx === g) h = (b - r) / (mx - mn) + 2;
+  else h = (r - g) / (mx - mn) + 4;
+  h = Math.round(h * 60);
+  if (h < 0) h += 360;
+  return h;
+}
+function colorBucket(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  const s = mx === mn ? 0 : (mx - mn) / mx;
+  const l = (mx + mn) / 2;
+  if (s < 0.25) {
+    if (l > 200) return '白';
+    if (l > 130) return '乳白';
+    if (l > 80) return '棕';
+    return '黑';
+  }
+  const h = hueOf(r, g, b);
+  if (h < 20 || h >= 340) return '红';
+  if (h < 45) return l > 170 ? '金' : '黄';
+  if (h < 70) return '黄';
+  if (h < 150) return '绿';
+  if (h < 200) return '蓝绿';
+  if (h < 270) return '蓝绿';
+  if (h < 330) return '粉';
+  return '红';
+}
+
+function sobel(data, W, H) {
+  const gray = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = lum(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+  const mag = new Float32Array(W * H);
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x;
+      const gx = -gray[i - W - 1] - 2 * gray[i - 1] - gray[i + W - 1]
+        + gray[i - W + 1] + 2 * gray[i + 1] + gray[i + W + 1];
+      const gy = -gray[i - W - 1] - 2 * gray[i - W] - gray[i - W + 1]
+        + gray[i + W - 1] + 2 * gray[i + W] + gray[i + W + 1];
+      mag[i] = Math.sqrt(gx * gx + gy * gy);
+    }
+  }
+  return mag;
+}
+
+function circleFrom3(p1, p2, p3) {
+  const ax = p1.x, ay = p1.y, bx = p2.x, by = p2.y, cx = p3.x, cy = p3.y;
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  if (Math.abs(d) < 1e-9) return null;
+  const ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+  const uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+  const r = Math.hypot(ax - ux, ay - uy);
+  return { cx: ux, cy: uy, r: r };
+}
+
+function fitDishCircle(data, W, H) {
+  const mag = sobel(data, W, H);
+  let max = 0;
+  for (let i = 0; i < mag.length; i++) if (mag[i] > max) max = mag[i];
+  const th = Math.max(8, max * 0.22);
+  const pts = [];
+  for (let y = 2; y < H - 2; y += 2) {
+    for (let x = 2; x < W - 2; x += 2) {
+      const i = y * W + x;
+      if (mag[i] > th) pts.push({ x: x, y: y });
+    }
+  }
+  if (pts.length < 24) return { cx: W / 2, cy: H / 2, r: Math.min(W, H) * 0.46 };
+  let best = null, bestScore = -1;
+  const rMin = Math.min(W, H) * 0.18, rMax = Math.min(W, H) * 0.75;
+  for (let it = 0; it < 500; it++) {
+    const a = pts[(Math.random() * pts.length) | 0];
+    const b = pts[(Math.random() * pts.length) | 0];
+    const c = pts[(Math.random() * pts.length) | 0];
+    const circ = circleFrom3(a, b, c);
+    if (!circ) continue;
+    if (!(circ.r > rMin && circ.r < rMax)) continue;
+    if (circ.cx < 0 || circ.cx > W || circ.cy < 0 || circ.cy > H) continue;
+    let score = 0;
+    const tol = 3.0;
+    for (let k = 0; k < pts.length; k++) {
+      const d = Math.abs(Math.hypot(pts[k].x - circ.cx, pts[k].y - circ.cy) - circ.r);
+      if (d < tol) score++;
+    }
+    if (score > bestScore) { bestScore = score; best = circ; }
+  }
+  if (!best || bestScore < 20) return { cx: W / 2, cy: H / 2, r: Math.min(W, H) * 0.46 };
+  return best;
+}
+
+function kmeansPixels(data, W, H, dish, k) {
+  const inside = [];
+  const rr = dish.r * dish.r * 0.96;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - dish.cx, dy = y - dish.cy;
+      if (dx * dx + dy * dy > rr) continue;
+      const i = y * W + x;
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      inside.push({ i: i, x: x, y: y, v: [r / 255, g / 255, b / 255, lum(r, g, b) / 255] });
+    }
+  }
+  const labels = new Int32Array(W * H).fill(-1);
+  if (inside.length < k * 4) return { labels: labels, inside: inside };
+  const sorted = inside.slice().sort(function (a, b) { return a.v[3] - b.v[3]; });
+  const centers = [];
+  for (let c = 0; c < k; c++) centers.push(sorted[Math.floor((c + 0.5) / k * sorted.length)].v.slice());
+  for (let iter = 0; iter < 9; iter++) {
+    for (let p = 0; p < inside.length; p++) {
+      const v = inside[p].v;
+      let bi = 0, bd = Infinity;
+      for (let c = 0; c < k; c++) {
+        const cv = centers[c];
+        const d = (v[0] - cv[0]) * (v[0] - cv[0]) + (v[1] - cv[1]) * (v[1] - cv[1])
+          + (v[2] - cv[2]) * (v[2] - cv[2]) + 0.8 * (v[3] - cv[3]) * (v[3] - cv[3]);
+        if (d < bd) { bd = d; bi = c; }
+      }
+      inside[p].label = bi;
+    }
+    const sum = Array.from({ length: k }, function () { return [0, 0, 0, 0]; });
+    const cnt = new Array(k).fill(0);
+    for (let p = 0; p < inside.length; p++) {
+      const c = inside[p].label;
+      cnt[c]++;
+      for (let d = 0; d < 4; d++) sum[c][d] += inside[p].v[d];
+    }
+    for (let c = 0; c < k; c++) {
+      if (cnt[c] > 0) for (let d = 0; d < 4; d++) centers[c][d] = sum[c][d] / cnt[c];
+    }
+  }
+  for (let p = 0; p < inside.length; p++) labels[inside[p].i] = inside[p].label;
+  return { labels: labels, inside: inside };
+}
+
+function buildMasks(data, W, H, dish, km, k) {
+  const stats = [];
+  for (let c = 0; c < k; c++) stats.push({ area: 0, sl: 0, ss: 0, sr: 0, sg: 0, sb: 0 });
+  for (let p = 0; p < km.inside.length; p++) {
+    const q = km.inside[p];
+    if (q.label < 0) continue;
+    const i = q.i;
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    stats[q.label].area++;
+    stats[q.label].sl += lum(r, g, b) / 255;
+    stats[q.label].ss += sat(r, g, b);
+    stats[q.label].sr += r; stats[q.label].sg += g; stats[q.label].sb += b;
+  }
+  for (let c = 0; c < k; c++) {
+    if (stats[c].area) {
+      stats[c].sl /= stats[c].area;
+      stats[c].ss /= stats[c].area;
+      stats[c].sr /= stats[c].area;
+      stats[c].sg /= stats[c].area;
+      stats[c].sb /= stats[c].area;
+    }
+  }
+  let bg = -1, bgScore = -Infinity;
+  for (let c = 0; c < k; c++) {
+    const s = stats[c];
+    const score = s.area * (s.sl + 0.3) * (1 - s.ss);
+    if (score > bgScore) { bgScore = score; bg = c; }
+  }
+  const bgL = stats[bg].sl;
+  const mask = new Uint8Array(W * H);
+  for (let p = 0; p < km.inside.length; p++) {
+    const q = km.inside[p];
+    if (q.label < 0 || q.label === bg) continue;
+    const i = q.i;
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    const s = sat(r, g, b);
+    const l = lum(r, g, b) / 255;
+    if (s > 0.12 || l < bgL - 0.07) mask[i] = 1;
+  }
+  return { mask: mask, bgL: bgL, bg: bg, stats: stats };
+}
+
+function components(mask, W, H) {
+  const seen = new Uint8Array(W * H);
+  const comps = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i] || seen[i]) continue;
+    const comp = [];
+    const st = [i];
+    seen[i] = 1;
+    while (st.length) {
+      const p = st.pop();
+      comp.push(p);
+      const x = p % W, y = (p - x) / W;
+      const nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+      for (let n = 0; n < 4; n++) {
+        const nx = nb[n][0], ny = nb[n][1];
+        if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+          const q = ny * W + nx;
+          if (mask[q] && !seen[q]) { seen[q] = 1; st.push(q); }
+        }
+      }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+
+function analyzeColony(data, W, H, comp) {
+  const set = new Set(comp);
+  let minX = W, minY = H, maxX = 0, maxY = 0;
+  let sr = 0, sg = 0, sb = 0, sl = 0, perimeter = 0;
+  for (let k = 0; k < comp.length; k++) {
+    const p = comp[k];
+    const x = p % W, y = (p - x) / W;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    const i = p;
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    sr += r; sg += g; sb += b;
+    sl += lum(r, g, b);
+    let onBoundary = false;
+    const nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+    for (let n = 0; n < 4; n++) {
+      const qx = nb[n][0], qy = nb[n][1];
+      if (qx < 0 || qx >= W || qy < 0 || qy >= H) { onBoundary = true; continue; }
+      if (!set.has(qy * W + qx)) onBoundary = true;
+    }
+    if (onBoundary) perimeter++;
+  }
+  const A = comp.length;
+  const meanL = sl / A;
+  let varL = 0;
+  for (let k = 0; k < comp.length; k++) {
+    const i = comp[k];
+    const l = lum(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+    const d = l - meanL;
+    varL += d * d;
+  }
+  varL = Math.sqrt(varL / A);
+  const bboxW = maxX - minX + 1, bboxH = maxY - minY + 1;
+  const form = perimeter ? (perimeter * perimeter) / A : 999;
+  const circularity = perimeter ? (4 * Math.PI * A) / (perimeter * perimeter) : 1;
+  const fill = A / (bboxW * bboxH);
+  return {
+    area: A, cx: 0, cy: 0,
+    meanR: sr / A, meanG: sg / A, meanB: sb / A, meanL: meanL,
+    varL: varL, form: form, circularity: circularity, fill: fill,
+    bboxW: bboxW, bboxH: bboxH, perimeter: perimeter
+  };
+}
+
+function nearestNeighbors(centers) {
+  const nn = [];
+  for (let i = 0; i < centers.length; i++) {
+    let d = Infinity;
+    for (let j = 0; j < centers.length; j++) {
+      if (i === j) continue;
+      const dd = Math.hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y);
+      if (dd < d) d = dd;
+    }
+    nn.push(d);
+  }
+  return nn;
+}
+
+function coverBucket(cov) { return cov < 0.1 ? '零星' : (cov < 0.5 ? '半满' : '铺满'); }
+function blobBucket(n) { return n <= 0 ? '少数' : (n === 1 ? '单一' : (n <= 6 ? '少数' : (n <= 25 ? '众多' : '连成片'))); }
+function mapSize(areaPx, dishR) {
+  const dPx = 2 * Math.sqrt(areaPx / Math.PI);
+  const mm = dPx * 90 / (2 * dishR);
+  if (mm >= 3) return '大';
+  if (mm >= 1) return '中';
+  if (mm >= 0.4) return '小';
+  return '针尖';
+}
+function mapMargin(form) {
+  if (form < 15) return '完整';
+  if (form < 22) return '波浪';
+  if (form < 34) return '锯齿';
+  return '卷发';
+}
+function mapShape(circularity, fill, aspect) {
+  if (circularity > 0.78) return '圆形';
+  if (fill < 0.45) return '放射状';
+  if (aspect > 1.8 || aspect < 0.55) return '根须状';
+  return '不规则';
+}
+function mapSurface(varL, fill) {
+  if (fill < 0.45 && varL < 18) return '绒毛';
+  if (varL < 8) return '光滑湿润';
+  if (varL < 18) return '颗粒';
+  return '粗糙干燥';
+}
+function mapOpacity(meanL, bgL) {
+  if (meanL > bgL * 255 - 15) return '透明';
+  if (meanL > bgL * 255 - 45) return '半透明';
+  return '不透明';
+}
+function mapElevation(varL) {
+  if (varL > 22) return '脐状';
+  return '隆起';
+}
+
+function recognize(data, W, H) {
+  const dish = fitDishCircle(data, W, H);
+  const km = kmeansPixels(data, W, H, dish, 3);
+  const mm = buildMasks(data, W, H, dish, km, 3);
+  const comps = components(mm.mask, W, H).filter(function (c) { return c.length >= 6; });
+  let colonyArea = 0;
+  const centers = [];
+  const metrics = [];
+  for (let c = 0; c < comps.length; c++) {
+    const m = analyzeColony(data, W, H, comps[c]);
+    let sx = 0, sy = 0;
+    for (let k = 0; k < comps[c].length; k++) {
+      const p = comps[c][k];
+      sx += p % W; sy += (p - p % W) / W;
+    }
+    m.cx = sx / comps[c].length;
+    m.cy = sy / comps[c].length;
+    colonyArea += m.area;
+    centers.push({ x: m.cx, y: m.cy });
+    metrics.push(m);
+  }
+  const dishArea = Math.PI * dish.r * dish.r;
+  const coverage = dishArea ? colonyArea / dishArea : 0;
+
+  let main = metrics[0] || null;
+  for (let i = 1; i < metrics.length; i++) if (metrics[i].area > main.area) main = metrics[i];
+
+  let dist = '均匀';
+  if (centers.length > 1) {
+    const nn = nearestNeighbors(centers);
+    const mean = nn.reduce(function (a, b) { return a + b; }, 0) / nn.length;
+    let v = 0;
+    for (let i = 0; i < nn.length; i++) v += (nn[i] - mean) * (nn[i] - mean);
+    const std = Math.sqrt(v / nn.length);
+    const cv = mean ? std / mean : 0;
+    let nearRim = false;
+    for (let i = 0; i < centers.length; i++) {
+      if (Math.hypot(centers[i].x - dish.cx, centers[i].y - dish.cy) > dish.r * 0.82) nearRim = true;
+    }
+    dist = nearRim ? '蔓延' : (cv < 0.35 ? '均匀' : '聚集');
+  }
+
+  let inhibition = false;
+  for (let i = 0; i < metrics.length; i++) {
+    const m = metrics[i];
+    const R = Math.sqrt(m.area / Math.PI);
+    if (R < 3) continue;
+    const rin = R * 1.2, rout = R * 2.2;
+    let ring = 0, beyond = false;
+    for (let k = 0; k < comps.length; k++) {
+      if (k === i) continue;
+      const d = Math.hypot(centers[k].x - m.cx, centers[k].y - m.cy);
+      if (d >= rin && d <= rout) ring++;
+      if (d > rout && d <= rout * 1.8) beyond = true;
+    }
+    if (beyond && ring < 0.5) inhibition = true;
+  }
+
+  let relation = '无明显关系', antagonism = '无';
+  if (inhibition) { relation = '偏害'; antagonism = '抑菌圈'; }
+  else if (coverage > 0.4 || comps.length > 25) { relation = '竞争'; }
+
+  return {
+    color: main ? colorBucket(main.meanR, main.meanG, main.meanB) : '无色',
+    shape: main ? mapShape(main.circularity, main.fill, main.bboxH / main.bboxW) : '圆形',
+    margin: main ? mapMargin(main.form) : '完整',
+    elevation: main ? mapElevation(main.varL) : '隆起',
+    surface: main ? mapSurface(main.varL, main.fill) : '光滑湿润',
+    opacity: main ? mapOpacity(main.meanL, mm.bgL) : '半透明',
+    size: main ? mapSize(main.area, dish.r) : '中',
+    plateNum: blobBucket(comps.length),
+    plateDist: dist,
+    plateCover: coverBucket(coverage),
+    relation: relation,
+    antagonism: antagonism,
+    speed: '中',
+    change: '无',
+    detail: {
+      dishR: Math.round(dish.r), colonyCount: comps.length,
+      coverage: +(coverage * 100).toFixed(1), inhibition: inhibition
+    }
+  };
+}
+
+// ---------- 界面 ----------
+if (typeof document !== 'undefined') {
+document.addEventListener('DOMContentLoaded', function () {
+  const $ = function (id) { return document.getElementById(id); };
+  const manualFields = $('manualFields');
+
+  Object.keys(OPTIONS).forEach(function (key) {
+    const wrap = document.createElement('div');
+    const label = document.createElement('label');
+    label.textContent = LABELS[key];
+    const sel = document.createElement('select');
+    sel.id = 'f-' + key;
+    OPTIONS[key].forEach(function (v) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      if (v === DEFAULTS[key]) o.selected = true;
+      sel.appendChild(o);
+    });
+    wrap.appendChild(label); wrap.appendChild(sel);
+    manualFields.appendChild(wrap);
+  });
+
+  function currentFeatures() {
+    const f = { question: $('question').value };
+    Object.keys(OPTIONS).forEach(function (key) {
+      f[key] = $('f-' + key).value;
+    });
+    return f;
+  }
+
+  function renderReading(f) {
+    const r = compose(f);
+    $('sign').textContent = r.sign;
+    $('sentence').textContent = r.sentence;
+    const ev = $('evidence');
+    ev.innerHTML = '';
+    r.evidence.forEach(function (row) {
+      const li = document.createElement('li');
+      li.textContent = row[0] + ' · ' + row[1] + ' → ' + row[2];
+      ev.appendChild(li);
+    });
+    $('result').classList.remove('hidden');
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('btnRegenerate').addEventListener('click', function () {
+    renderReading(currentFeatures());
+  });
+
+  $('btnApplyAdjust').addEventListener('click', function () {
+    renderReading(currentFeatures());
+  });
+
+  $('btnCopy').addEventListener('click', function () {
+    const text = $('sign').textContent + '\n' + $('sentence').textContent;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {
+        $('btnCopy').textContent = '已复制';
+        setTimeout(function () { $('btnCopy').textContent = '复制结果'; }, 1200);
+      });
+    }
+  });
+
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
+  async function handlePhoto(file) {
+    if (!file) return;
+    const img = await loadImage(file);
+    const preview = $('preview');
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+    const maxDim = 320;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const W = Math.max(48, Math.round(img.naturalWidth * scale));
+    const H = Math.max(48, Math.round(img.naturalHeight * scale));
+    const cv = $('cv');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    const f = recognize(data, W, H);
+    ['color','shape','margin','elevation','surface','opacity','size',
+     'plateNum','plateDist','plateCover','relation','antagonism'].forEach(function (k) {
+      $('f-' + k).value = f[k];
+    });
+    $('f-speed').value = '中';
+    $('f-change').value = '无';
+    const note = $('autoNote');
+    note.classList.remove('hidden');
+    note.textContent = '读盘完成：菌落数=' + f.detail.colonyCount +
+      '，覆盖率≈' + f.detail.coverage + '%，' +
+      (f.detail.inhibition ? '检测到疑似抑菌圈' : '未见明显抑菌圈') +
+      '。识别到的颜色=' + f.color + '，形状=' + f.shape + '，边缘=' + f.margin +
+      '，表面=' + f.surface + '，大小=' + f.size + '。';
+    $('advanced').classList.remove('hidden');
+    renderReading(currentFeatures());
+  }
+
+  $('photoInput').addEventListener('change', function (e) {
+    if (e.target.files && e.target.files[0]) handlePhoto(e.target.files[0]);
+  });
+
+  const dz = $('dropzone');
+  dz.addEventListener('click', function () { $('photoInput').click(); });
+  dz.addEventListener('dragover', function (e) { e.preventDefault(); });
+  dz.addEventListener('drop', function (e) {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handlePhoto(e.dataTransfer.files[0]);
+  });
+});
+}
+</script>
+</body>
+</html>
